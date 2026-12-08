@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Audio, video and transcripts (never commit recordings)
+*.mp3
+*.wav
+*.m4a
+*.flac
+*.ogg
+*.aac
+*.mp4
+*.mov
+*.mkv
+test_audio/
+real_world_examples/
+out/
+out*/
+
+# Swift app
+app/.build/
+app/build/
+app/.swiftpm/
+*.xcuserstate
+xcuserdata/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp

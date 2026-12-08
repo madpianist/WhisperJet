@@ -1,0 +1,178 @@
+# WhisperJet
+
+[![CI](https://github.com/madpianist/whisperjet/actions/workflows/ci.yml/badge.svg)](https://github.com/madpianist/whisperjet/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Spanish transcription with speaker diarization for Apple Silicon Macs (M1 or later; Mac only).
+Built for documentary interviews and noisy group recordings with 2 to 20 speakers.
+
+## How it works
+
+| Stage | Model | Runs on |
+|---|---|---|
+| Who speaks when | [pyannote `speaker-diarization-community-1`](https://huggingface.co/pyannote/speaker-diarization-community-1) (no speaker limit) | Apple GPU (MPS) |
+| What they say | Whisper `large-v3` via [mlx-whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper) | Apple GPU (MLX) |
+| Word timing | `jonatasgrosman/wav2vec2-large-xlsr-53-spanish` via WhisperX alignment | Apple GPU (MPS) |
+| Speaker per word | WhisperX `assign_word_speakers` + word-level re-splitting + sentence cleanup | CPU |
+
+Diarization runs first, and Whisper only transcribes the regions where someone is speaking.
+That cuts Whisper's habit of inventing text in silence, wind or crowd noise.
+Whisper segments that span a speaker change (a quick "sí", an interruption) are split at the
+word where the speaker changes, so short interjections get the right label.
+
+## Setup (once)
+
+```bash
+brew install ffmpeg
+git clone https://github.com/madpianist/whisperjet.git && cd whisperjet
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -e '.[dev]'
+hf auth login          # or: cp .env.example .env and paste your token as HF_TOKEN
+```
+
+Accept the model terms at https://huggingface.co/pyannote/speaker-diarization-community-1
+("Agree and access repository") with the same Hugging Face account you signed in with.
+
+## Use
+
+```bash
+whisperjet entrevista.mp3                          # -> out/entrevista/entrevista.{txt,srt,vtt,json}
+whisperjet carpeta_de_audios/                       # every audio file in a folder
+whisperjet grupo.mp3 --min-speakers 6 --max-speakers 12
+whisperjet entrevista.mp3 --speakers 2 --name "Hablante 1=Ana" --name "Hablante 2=Luis"
+whisperjet entrevista.mp3 --prompt "Entrevista con Ana Gómez en Mérida, Yucatán."
+```
+
+Tips for accuracy:
+
+- **Give a speaker count or range whenever you know it.** Guessing the number of speakers is
+  the biggest source of diarization errors, especially with many people.
+- **Use `--prompt` for names and places.** Whisper spells proper nouns from the prompt.
+- Re-running is cheap: diarization and ASR results are cached in `out/<name>/`, so changing
+  formats or names doesn't redo the heavy work. Use `--force` to recompute.
+- To rename or merge speakers afterwards without running any model:
+  `whisperjet rename out/entrevista/entrevista.json --name "Hablante 1=Ana" --name "Hablante 3=Ana"`.
+- `--model large-v3-turbo` is several times faster with a small accuracy cost.
+
+## Mac app
+
+![WhisperJet app](https://raw.githubusercontent.com/madpianist/whisperjet/main/docs/app.png)
+
+Build it once (after the setup above):
+
+```bash
+app/build.sh             # -> app/build/WhisperJet.app
+app/build.sh --install   # same, and copies it to /Applications
+```
+
+Then drag audio or video files (or whole folders) onto the window and press Start.
+Every file gets its own subfolder in the output folder you pick, for example `~/Documents/WhisperJet/entrevista/`.
+
+- Files are processed one at a time; the models stay loaded between files.
+- Each file shows its stage, progress and time left; the queue shows the total time left.
+- Settings: number of speakers (automatic, exact, or a range), names and places, engine (Whisper or Nemotron when installed), which files to write, and options for difficult audio.
+  Set the defaults in Settings (⌘,); any file can have its own settings.
+- When a file is done, the speakers panel lets you listen to each speaker and name them ("Hablante 1" becomes "Ana").
+  Giving two speakers the same name merges them. The transcript and subtitles are rewritten instantly.
+- Click any line of the transcript to hear it.
+- Files that were already transcribed into the output folder show as done; Run Again reuses the cached steps.
+- The Mac does not sleep while the queue runs, and a notification says when it is finished.
+- The queue is kept when you quit. Window › Log shows the engine log (also in `~/Library/Logs/WhisperJet/engine.log`).
+- At launch it checks ffmpeg, the Hugging Face sign-in and access to the pyannote model, and explains how to fix anything missing.
+
+The app runs this folder's `.venv/bin/whisperjet worker`; the build records the folder's location.
+If you move the folder, choose it again in Settings › Engine.
+
+## Second engine: NVIDIA Nemotron 3.5 Transcribe (optional)
+
+`--engine nemotron` swaps Whisper for NVIDIA's 30B speech-LLM; everything else (speakers,
+word timing, cleanup) stays the same. It writes a more verbatim transcript (fillers like
+"pues", "eh", "¿no?", false starts and retakes) and spells names well, but needs about 40 GB
+of memory while running (Whisper: about 12 GB). Setup, once:
+
+```bash
+brew install cmake ninja sentencepiece abseil
+git clone https://github.com/NVIDIA/NeMo-Speech.cpp ~/models/NeMo-Speech.cpp
+cd ~/models/NeMo-Speech.cpp && git submodule update --init llama.cpp third_party/cpp-httplib
+scripts/configure.sh metal-server && cmake --build --preset metal-server
+hf download AtomicChat/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-GGUF \
+  NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-Q8_0.gguf NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-Encoder-F16.gguf \
+  --local-dir ~/models/nemotron
+```
+
+Other locations: set `NEMO_SPEECH_BIN` and `NEMOTRON_MODEL`.
+
+## When you don't know the number of speakers
+
+Just leave out `--speakers`. WhisperJet then looks for 2 to 20 speakers (use `--min-speakers 1`
+for a monologue, or `--max-speakers` to cap it). The top of the `.txt` shows what it found:
+
+```
+# 2 hablantes detectados (tiempo de habla: Hablante 1 57:30, Hablante 2 1:06)
+```
+
+and the `.json` lists every speaker with turns and talk time. If the count looks wrong:
+
+- Too few speakers (two people merged into one): re-run with `--speaker-sensitivity high`.
+- Too many (one person split, or a tiny extra "speaker" with a few seconds of talk):
+  `--speaker-sensitivity low`.
+- If you know the number, `--speakers N` is always best.
+
+Optional switches (all off by default; on our tests they did not improve accuracy on a clean
+interview, but they can help on harder recordings):
+
+- `--separate-vocals` isolates voices with Demucs before anything else. Try it for recordings
+  with music or loud background noise. Costs about 4 to 5 minutes per hour of audio.
+- `--silero-vad` also transcribes anything the Silero voice detector hears as speech, in case
+  pyannote misses very quiet speech.
+- `--numbers-as-words` writes numbers in words ("treinta años" instead of "30 años"). Numbers
+  written as words get exact word timings, so they are also matched to the right speaker.
+- `--no-sentence-realign` turns off sentence-level speaker cleanup. By default, a sentence that
+  switches speaker in the middle (usually overlap or an "mm" from the listener) is given to the
+  speaker of most of its words; short complete sentences like "Sí." keep their own speaker.
+
+## Output
+
+`out/<name>/<name>.txt`:
+
+```
+[0:00:03] Hablante 1: ¿Cómo empezó todo esto?
+
+[0:00:06] Hablante 2: Pues mira, fue en el noventa y ocho...
+```
+
+Also `.srt` / `.vtt` subtitles with speaker tags, and `.json` with word-level timings,
+speaker IDs, and run timings (`speed_x_realtime`). The `.json` is always written.
+
+Other commands: `whisperjet doctor` checks the setup and prints JSON, and `whisperjet worker`
+is the JSON-lines job server the Mac app uses (see `whisperjet/worker.py`).
+`--progress-json` makes the normal command print progress as JSON lines too.
+
+## Development
+
+```bash
+pip install -e '.[dev]'
+pytest                    # unit tests: no models, GPU or network needed
+ruff check . && ruff format --check .
+```
+
+`tests/make_sample.sh` builds synthetic Spanish conversations with macOS `say` for end-to-end checks, and `tests/score_sample.py` scores a run against the ground truth.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
+
+## License
+
+WhisperJet's code is released under the [MIT License](LICENSE).
+
+The models are not part of this repository.
+They are downloaded on first use, and each one has its own license that you accept when you use it:
+
+| Model | License | Notes |
+|---|---|---|
+| [pyannote `speaker-diarization-community-1`](https://huggingface.co/pyannote/speaker-diarization-community-1) | CC-BY-4.0 | Gated: sign in to Hugging Face and accept the terms (sharing your contact information) before the first download. |
+| Whisper `large-v3` / `large-v3-turbo` ([mlx-community](https://huggingface.co/mlx-community)) | MIT | |
+| [`jonatasgrosman/wav2vec2-large-xlsr-53-spanish`](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-spanish) | Apache-2.0 | |
+| [Demucs](https://github.com/adefossez/demucs) (only with `--separate-vocals`) | MIT | |
+| [NVIDIA Nemotron 3.5 Transcribe](https://research.nvidia.com/labs/nemotron/NVIDIA-Nemotron-3.5-Transcribe/) (only with `--engine nemotron`) | OpenMDW-1.1 | |
+
+Check each model card for the current terms before using the output commercially.
+Transcribing a recording does not change the rights or privacy expectations of the people in it: get consent where it is required.

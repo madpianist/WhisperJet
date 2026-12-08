@@ -1,0 +1,41 @@
+# speaker|text  (synthetic 6-speaker Spanish round table for tests/make_sample.sh)
+@A=Mónica
+@B=Grandpa (Spanish (Spain))
+@C=Paulina
+@D=Eddy (Spanish (Mexico))
+@E=Sandy (Spanish (Spain))
+@F=Rocko (Spanish (Mexico))
+A|Buenas tardes. Hoy reunimos a seis vecinos del pueblo para hablar del agua. Empecemos por las presentaciones.
+B|Yo soy Ramón, tengo setenta y dos años y he vivido aquí toda mi vida.
+C|Me llamo Teresa, soy maestra en la escuela primaria.
+D|Yo soy Javier, trabajo en la cooperativa de riego.
+E|Soy Carmen, enfermera del centro de salud.
+F|Y yo soy Diego, tengo una pequeña granja de cabras en la sierra.
+A|Ramón, ¿cómo era el río cuando usted era niño?
+B|El río bajaba lleno todo el año. Nos bañábamos en verano y pescábamos truchas con las manos.
+F|Eso ya no se ve.
+B|No, ahora en agosto casi se seca.
+A|Javier, ¿qué dicen los datos de la cooperativa?
+D|En diez años el caudal ha bajado más de un tercio. Y cada verano tenemos que repartir el agua por turnos.
+C|Claro.
+D|Los agricultores más pequeños son los que más lo sufren.
+A|Carmen, ¿ha notado efectos en la salud?
+E|Sí. Con las olas de calor vienen muchas personas mayores deshidratadas, sobre todo las que viven solas.
+B|Como mi vecina Rosa.
+E|Exacto. Por eso hemos empezado a visitarlas en casa durante el verano.
+A|Teresa, ¿y los niños? ¿Qué aprenden sobre esto en la escuela?
+C|Hacemos un proyecto cada año. Los niños miden la lluvia, cuidan un pequeño huerto y aprenden a no desperdiciar el agua.
+D|Mi hija está en ese proyecto. Llega a casa y nos regaña si dejamos el grifo abierto.
+C|Me alegra oírlo.
+A|Diego, en la sierra, ¿cómo afecta la sequía a los animales?
+F|Mucho. Los pastos se secan antes y tengo que comprar forraje. Este año he tenido que vender la mitad de las cabras.
+E|Qué pena.
+F|Sí, pero no hay otra opción.
+A|¿Qué soluciones ven ustedes para los próximos años?
+D|Riego por goteo en todas las parcelas y arreglar las tuberías viejas, que pierden muchísima agua.
+B|Y recuperar las acequias antiguas. Nuestros abuelos sabían guardar el agua del invierno.
+C|Y educación, desde pequeños.
+E|También hace falta un plan para las olas de calor, con lugares frescos abiertos para todos.
+F|Y que los que deciden escuchen a la gente del campo.
+A|Muchas gracias a todos. Ha sido una conversación muy valiosa.
+B|Gracias a ti.

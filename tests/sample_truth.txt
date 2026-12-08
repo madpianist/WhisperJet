@@ -1,0 +1,27 @@
+# speaker|text  (synthetic 3-speaker Spanish conversation for tests/make_sample.sh)
+@A=Eddy (Spanish (Spain))
+@B=Paulina
+@C=Reed (Spanish (Mexico))
+A|Bienvenidos a este documental sobre la pesca artesanal en la costa de Yucatán. Hoy nos acompañan Lucía, bióloga marina, y Martín, pescador desde hace treinta años.
+B|Gracias por la invitación. Para mí es un tema muy importante.
+C|Sí, gracias. Es un gusto estar aquí.
+A|Martín, ¿cómo empezó usted en la pesca?
+C|Pues mire, mi padre me llevaba al mar desde que tenía ocho años. Salíamos antes del amanecer, en una lancha pequeña, y regresábamos al mediodía con pulpo y mero.
+A|¿Y ha cambiado mucho desde entonces?
+C|Muchísimo. Antes había pescado en abundancia. Ahora tenemos que ir mucho más lejos para encontrar algo.
+B|Claro.
+B|Eso coincide con nuestros datos. En los últimos veinte años, la población de mero ha bajado casi un sesenta por ciento en esta región.
+A|Lucía, ¿cuáles son las causas principales?
+B|Hay varias. La sobrepesca, sin duda, pero también el calentamiento del agua y la pérdida de los manglares, que son el lugar donde se crían muchas especies.
+C|Sí.
+B|Y cuando desaparecen los manglares, desaparecen también los peces jóvenes.
+A|Martín, ¿qué opinan los pescadores de las vedas?
+C|Al principio nadie las quería. Si no pescas, no comes. Pero con el tiempo vimos que, después de la veda del pulpo, la captura mejoraba.
+B|Exacto. Las vedas funcionan cuando la comunidad participa en las decisiones.
+A|¿Y qué papel tienen las cooperativas en todo esto?
+C|Un papel enorme. En nuestra cooperativa decidimos juntos cuántas lanchas salen, y vigilamos que nadie pesque en la zona protegida.
+B|Es un modelo que estamos estudiando para llevarlo a otras comunidades de la península.
+A|Para terminar, ¿qué le diría a un joven que quiere ser pescador?
+C|Que respete el mar. El mar nos da todo, pero no es infinito.
+A|Muchas gracias a los dos.
+B|Gracias a ustedes.
