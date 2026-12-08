@@ -255,8 +255,9 @@ struct QueueRow: View {
         switch item.status {
         case .done:
             let speakers = item.result.map { "\($0.speakers.count) speaker\($0.speakers.count == 1 ? "" : "s")" }
+            let language = item.result?.language.map(Languages.name)
             let earlier = item.fromEarlierRun ? "done earlier" : nil
-            return [dur, speakers, earlier].compactMap { $0 }.joined(separator: " · ")
+            return [dur, language, speakers, earlier].compactMap { $0 }.joined(separator: " · ")
         case .cancelled:
             return [dur, "Cancelled"].compactMap { $0 }.joined(separator: " · ")
         default:

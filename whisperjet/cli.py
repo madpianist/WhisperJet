@@ -52,13 +52,13 @@ def rename_main(argv) -> int:
         prog="whisperjet rename",
         description="Rename or merge speakers in a finished transcript and rewrite its files (no models run).",
     )
-    ap.add_argument("json", help="the transcript's .json file, e.g. out/entrevista/entrevista.json")
+    ap.add_argument("json", help="the transcript's .json file, e.g. out/interview/interview.json")
     ap.add_argument(
         "--name",
         action="append",
         required=True,
         metavar="LABEL=Name",
-        help="'Hablante 1=Ana' or 'SPEAKER_00=Ana'; the same name twice merges speakers; 'LABEL=' resets",
+        help="'Speaker 1=Ana' or 'SPEAKER_00=Ana'; the same name twice merges speakers; 'LABEL=' resets",
     )
     ap.add_argument("--formats", help="comma list of txt,srt,vtt,json (default: the ones made originally)")
     a = ap.parse_args(argv)
@@ -89,13 +89,18 @@ def main(argv=None):
         return rename_main(argv[1:])
     ap = argparse.ArgumentParser(
         prog="whisperjet",
-        description="Spanish transcription with speaker diarization (Whisper large-v3 + pyannote community-1).",
+        description="Transcription with speaker diarization on Apple Silicon (Whisper large-v3 + pyannote community-1).",
         epilog="Other commands: 'whisperjet rename' (rename/merge speakers afterwards), 'whisperjet doctor' "
         "(setup check), 'whisperjet worker' (JSON-lines job server used by the Mac app).",
     )
     ap.add_argument("inputs", nargs="+", help="audio files or folders")
     ap.add_argument("-o", "--out", default="out", help="output folder (default: ./out)")
-    ap.add_argument("-l", "--language", default="es")
+    ap.add_argument(
+        "-l",
+        "--language",
+        default="auto",
+        help="language spoken, as a code or name (en, es, English, ...); default 'auto' detects it",
+    )
     ap.add_argument(
         "--engine",
         choices=["whisper", "nemotron"],
@@ -103,7 +108,10 @@ def main(argv=None):
         help="speech recognizer: Whisper via MLX (default) or NVIDIA Nemotron 3.5 Transcribe via NeMo-Speech.cpp",
     )
     ap.add_argument("--model", default="large-v3", help="large-v3 (most accurate) or large-v3-turbo (faster)")
-    ap.add_argument("--prompt", help="names/terms to bias spelling, e.g. 'Entrevista con Ana Gómez en Mérida.'")
+    ap.add_argument(
+        "--prompt",
+        help="names/terms to bias spelling, in the recording's language, e.g. 'Interview with Ana Gómez in Mérida.'",
+    )
     ap.add_argument("--speakers", type=int, help="exact number of speakers, if known (biggest accuracy win)")
     ap.add_argument("--min-speakers", type=int, help="lower bound when the count is unknown (default 2)")
     ap.add_argument("--max-speakers", type=int, help="upper bound when the count is unknown (default 20)")
@@ -117,7 +125,7 @@ def main(argv=None):
         "--name",
         action="append",
         metavar="LABEL=Name",
-        help="rename a speaker, e.g. --name 'Hablante 1=Ana' (repeatable)",
+        help="rename a speaker, e.g. --name 'Speaker 1=Ana' ('Hablante 1=Ana' in Spanish; repeatable)",
     )
     ap.add_argument(
         "--formats", default="txt,srt,vtt,json", help="comma list of txt,srt,vtt,json,rttm (json is always written)"
@@ -137,7 +145,11 @@ def main(argv=None):
         help="don't give a sentence that switches speaker mid-way to its majority speaker",
     )
     ap.add_argument(
-        "--numbers-as-words", action="store_true", help="write numbers in words (treinta, not 30) so they get timed"
+        "--numbers-as-words", action="store_true", help="write numbers in words (thirty, not 30) so they get timed"
+    )
+    ap.add_argument(
+        "--align-model",
+        help="wav2vec2 word-timing model (Hugging Face or torchaudio name); default: one for the language",
     )
     ap.add_argument("--device", default="auto", help="torch device for diarization/alignment: auto|mps|cpu")
     ap.add_argument("--hf-token", help="Hugging Face token (or set HF_TOKEN / .env)")
@@ -150,7 +162,7 @@ def main(argv=None):
     setup_logging(a.verbose)
 
     from . import progress
-    from .pipeline import Options, hf_token, transcribe_file
+    from .pipeline import Options, check_language, hf_token, transcribe_file
 
     report = progress.get()
     if a.progress_json:
@@ -159,7 +171,8 @@ def main(argv=None):
         progress.enable(protocol_stream())
 
     opts = Options(
-        language=a.language,
+        language=check_language(a.language),
+        align_model=a.align_model,
         engine=a.engine,
         model=a.model,
         initial_prompt=a.prompt,

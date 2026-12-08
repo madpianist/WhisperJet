@@ -9,15 +9,15 @@ import logging
 import os
 import time
 import warnings
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from . import asr as asr_mod
-from . import progress
+from . import languages, progress
 from .devices import torch_device
 from .preprocess import separate_vocals, silero_speech
 from .regions import speech_coverage, speech_regions, split_regions, untranscribed_speech
-from .turns import build_turns, join_words, rename_speakers, speaker_summary
+from .turns import build_turns, interpolate_words, join_words, rename_speakers, speaker_summary
 from .writers import WRITERS, txt_header, write_json, write_rttm, write_txt
 
 log = logging.getLogger("whisperjet")
@@ -28,7 +28,6 @@ log = logging.getLogger("whisperjet")
 warnings.filterwarnings("ignore", message=r"\s*torchcodec is not installed correctly")
 
 SAMPLE_RATE = 16000
-SPANISH_ALIGN_MODEL = "jonatasgrosman/wav2vec2-large-xlsr-53-spanish"
 DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
 
 # How readily the clustering opens a new speaker when the count is not given: VBx's
@@ -42,7 +41,8 @@ DEFAULT_MAX_SPEAKERS = 20
 
 @dataclass
 class Options:
-    language: str = "es"
+    # A Whisper language code (en, es, fr, ...), or "auto" to detect it from the audio.
+    language: str = languages.AUTO
     engine: str = "whisper"
     model: str = "large-v3"
     initial_prompt: str | None = None
@@ -51,7 +51,8 @@ class Options:
     max_speakers: int | None = None
     speaker_sensitivity: str = "normal"
     diarization_model: str = DIARIZATION_MODEL
-    align_model: str = SPANISH_ALIGN_MODEL
+    # wav2vec2 word aligner; None picks one for the language (see languages.align_model_for).
+    align_model: str | None = None
     device: str = "auto"
     clip_to_speech: bool = True
     silero_vad: bool = False
@@ -155,11 +156,34 @@ def diarize(audio, opts: Options, device: str) -> list[dict]:
     return _on_device(run, device, "diarization")
 
 
+def check_language(language: str) -> str:
+    """The Whisper code for a language given as a code or name ("English"), or "auto"; else SystemExit."""
+    from mlx_whisper.tokenizer import LANGUAGES, TO_LANGUAGE_CODE
+
+    try:
+        return languages.normalize(language, LANGUAGES, TO_LANGUAGE_CODE)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+
+
+def align_model_name(language: str, explicit: str | None) -> str | None:
+    """The word aligner for this language, or None when WhisperX has none."""
+    from whisperx.alignment import DEFAULT_ALIGN_MODELS_HF, DEFAULT_ALIGN_MODELS_TORCH
+
+    return languages.align_model_for(language, explicit, {**DEFAULT_ALIGN_MODELS_TORCH, **DEFAULT_ALIGN_MODELS_HF})
+
+
 @functools.lru_cache(maxsize=2)
 def load_align_model(language: str, device: str, model_name: str):
     import whisperx
 
     return whisperx.load_align_model(language, device, model_name=model_name)
+
+
+def detect_language(audio, opts: Options, clips) -> tuple[str, float]:
+    """Whisper's guess at the recording's language. Nemotron has no detector, so Whisper turbo does it there."""
+    model = opts.model if opts.engine == "whisper" else "large-v3-turbo"
+    return asr_mod.detect_language(audio, model=model, clips=clips)
 
 
 ALIGN_BATCH = 20  # segments per whisperx.align call (each segment is aligned on its own anyway)
@@ -170,9 +194,19 @@ def align(result: dict, audio, opts: Options, device: str, stage: str = "alignme
 
     report = progress.get()
     segs = result["segments"]
+    model_name = align_model_name(opts.language, opts.align_model)
+    if model_name is None:
+        # No aligner for this language: spread each segment's time over its words.
+        report.stage(stage, 1.0)
+        out = interpolate_words(segs)
+        return {
+            "segments": out,
+            "word_segments": [w for seg in out for w in seg["words"]],
+            "language": result.get("language", opts.language),
+        }
 
     def run(dev: str):
-        model, meta = load_align_model(opts.language, dev, opts.align_model)
+        model, meta = load_align_model(opts.language, dev, model_name)
         out: list[dict] = []
         for i in range(0, len(segs), ALIGN_BATCH):
             part = whisperx.align(segs[i : i + ALIGN_BATCH], model, meta, audio, dev, return_char_alignments=False)
@@ -263,13 +297,18 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
     import whisperx
     from whisperx.audio import load_audio
 
+    requested = opts
+    opts = replace(opts, language=check_language(opts.language))
+    if opts.language == languages.AUTO and opts.engine != "whisper":
+        log.info("Nemotron cannot detect the language; Whisper large-v3-turbo will (downloads once, ~1.6 GB)")
     stem = path.stem
     out_dir = out_dir or out_root / stem
     out_dir.mkdir(parents=True, exist_ok=True)
     device = torch_device(opts.device)
     timings: dict[str, float] = {}
     report = progress.get()
-    stages = ["loading", "vocals" if opts.separate_vocals else None, "diarization", "asr", "alignment"]
+    stages = ["loading", "vocals" if opts.separate_vocals else None, "diarization"]
+    stages += ["language" if opts.language == languages.AUTO else None, "asr", "alignment"]
     stages += ["second_pass" if opts.clip_to_speech else None, "writing"]
     report.begin(report.job, [s for s in stages if s])
 
@@ -319,6 +358,26 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
             vad_stats = {"pyannote_sec": round(base, 1), "union_sec": round(speech_coverage(clips), 1)}
             log.info("Silero VAD adds %.1f s of audio to transcribe", vad_stats["union_sec"] - base)
         log.info("ASR on %d speech regions (%.0f%% of audio)", len(clips), 100 * speech_coverage(clips) / duration)
+
+    # 1b. The language, when asked to detect it: Whisper scores a few samples of the speech.
+    detected = None
+    if opts.language == languages.AUTO:
+        lkey = _cache_key(
+            "language", opts.engine, opts.model if opts.engine == "whisper" else None, clips, opts.separate_vocals
+        )
+        lcache = out_dir / f".language-{lkey}.json"
+        detected = None if opts.force else _load_json(lcache)
+        report.stage("language", detail="cached" if detected is not None else None)
+        if detected is None:
+            t = time.time()
+            code, prob = detect_language(audio, opts, clips)
+            detected = {"language": code, "probability": round(prob, 3)}
+            timings["language"] = time.time() - t
+            _save_json(detected, lcache)
+        opts = replace(opts, language=detected["language"])
+        log.info("language: %s (%.0f%% sure)", detected["language"], 100 * detected["probability"])
+    if align_model_name(opts.language, opts.align_model) is None:
+        log.warning("no word aligner for language %r: word times are estimated within each sentence", opts.language)
     akey = _cache_key(
         opts.engine,
         opts.model if opts.engine == "whisper" else "nemotron",
@@ -338,7 +397,7 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
         _save_json(result, acache)
     log.info("ASR: %d segments", len(result["segments"]))
 
-    # 3. Word-level timestamps with a Spanish wav2vec2 aligner.
+    # 3. Word-level timestamps with a wav2vec2 aligner for the language.
     t = time.time()
     report.stage("alignment")
     aligned = align(result, audio, opts, device)
@@ -375,6 +434,7 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
     turns = rename_speakers(
         build_turns(aligned["segments"], max_gap=opts.max_gap, sentence_realign=opts.sentence_realign),
         opts.speaker_names,
+        label=languages.speaker_word(opts.language),
     )
 
     timings["total"] = time.time() - t0
@@ -383,8 +443,11 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
         "duration_sec": round(duration, 2),
         "speakers_detected": n_spk,
         "speakers": speaker_summary(turns),
+        "language": opts.language,
+        "language_probability": detected["probability"] if detected else None,
+        "word_timing": "aligned" if align_model_name(opts.language, opts.align_model) else "estimated",
         "speech_regions": vad_stats or None,
-        "options": {k: v for k, v in asdict(opts).items() if k != "hf_token"},
+        "options": {k: v for k, v in asdict(requested).items() if k != "hf_token"},
         "timings_sec": {k: round(v, 1) for k, v in timings.items()},
         "speed_x_realtime": round(duration / timings["total"], 1) if timings["total"] else None,
     }
@@ -400,6 +463,12 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
 TEXT_FORMATS = ("txt", "srt", "vtt", "json")
 
 
+def transcript_language(meta: dict) -> str | None:
+    """The language a transcript is in (older transcripts only recorded the requested one)."""
+    lang = meta.get("language") or meta.get("options", {}).get("language")
+    return None if lang == languages.AUTO else lang
+
+
 def write_outputs(turns: list[dict], meta: dict, out_dir: Path, stem: str, formats: list[str]) -> list[str]:
     """Write the turn-based formats; returns every requested output that exists (rttm included)."""
     for fmt in formats:
@@ -407,7 +476,7 @@ def write_outputs(turns: list[dict], meta: dict, out_dir: Path, stem: str, forma
         if fmt == "json":
             write_json(turns, meta, target)
         elif fmt == "txt":
-            write_txt(turns, target, header=txt_header(meta["speakers"]))
+            write_txt(turns, target, header=txt_header(meta["speakers"], transcript_language(meta)))
         elif fmt in WRITERS:
             WRITERS[fmt](turns, target)
     return [str(out_dir / f"{stem}.{f}") for f in formats if (out_dir / f"{stem}.{f}").exists()]
@@ -416,9 +485,9 @@ def write_outputs(turns: list[dict], meta: dict, out_dir: Path, stem: str, forma
 def relabel(json_path: Path, names: dict[str, str], formats: list[str] | None = None) -> dict:
     """Rename (or merge) speakers in a finished transcript and rewrite its files, without running any model.
 
-    `names` maps a raw speaker id (SPEAKER_00) or a current label (Hablante 1, Ana) to a
+    `names` maps a raw speaker id (SPEAKER_00) or a current label (Speaker 1, Ana) to a
     new name. Giving two speakers the same name merges them. An empty name restores the
-    default "Hablante N" label. Returns the updated meta plus "outputs".
+    default label ("Speaker N", "Hablante N" in Spanish). Returns the updated meta plus "outputs".
     """
     data = json.loads(json_path.read_text(encoding="utf-8"))
     meta, turns = data["meta"], data["turns"]
@@ -431,7 +500,7 @@ def relabel(json_path: Path, names: dict[str, str], formats: list[str] | None = 
     mapping = {k: v for k, v in mapping.items() if v}
     for t in turns:
         t["speaker"] = t["speaker_id"]
-    turns = rename_speakers(turns, mapping)
+    turns = rename_speakers(turns, mapping, label=languages.speaker_word(transcript_language(meta)))
     # Adjacent turns that now share a name (a merge) become one turn again.
     merged: list[dict] = []
     max_gap = meta.get("options", {}).get("max_gap", 1.5)

@@ -8,6 +8,22 @@ struct JobSettingsForm: View {
 
     var body: some View {
         Section {
+            Picker("Spoken language", selection: $settings.language) {
+                Text("Detect automatically").tag("auto")
+                Divider()
+                ForEach(Languages.byName, id: \.self) { Text(Languages.name($0)).tag($0) }
+            }
+        } header: {
+            Text("Language")
+        } footer: {
+            FormFooter(
+                settings.language == "auto"
+                    ? "Detected from the speech. Choosing it is safer for short recordings or ones that mix languages."
+                    : "Transcribed as \(Languages.name(settings.language)), without detecting the language."
+            )
+        }
+
+        Section {
             Picker("Speakers", selection: $settings.speakerMode) {
                 ForEach(JobSettings.SpeakerMode.allCases) { Text($0.title).tag($0) }
             }
@@ -42,13 +58,13 @@ struct JobSettingsForm: View {
 
         if showPrompt {
             Section {
-                TextField("Names and places", text: $settings.prompt, prompt: Text("Entrevista con Ana Gómez en Mérida, Yucatán."), axis: .vertical)
+                TextField("Names and places", text: $settings.prompt, prompt: Text("Interview with Ana Gómez in Mérida, Yucatán."), axis: .vertical)
                     .lineLimit(2...4)
                     .labelsHidden()
             } header: {
                 Text("Names and places")
             } footer: {
-                FormFooter("Helps spell names, places and terms correctly. A short sentence in Spanish works best.")
+                FormFooter("Helps spell names, places and terms correctly. A short sentence in the recording's language works best.")
             }
         }
 
@@ -75,7 +91,7 @@ struct JobSettingsForm: View {
         Section("Difficult audio") {
             Toggle("Remove music and background noise first (slower)", isOn: $settings.separateVocals)
             Toggle("Also catch very quiet speech", isOn: $settings.sileroVAD)
-            Toggle("Write numbers as words (treinta, not 30)", isOn: $settings.numbersAsWords)
+            Toggle("Write numbers as words (thirty, not 30)", isOn: $settings.numbersAsWords)
         }
     }
 
@@ -200,6 +216,7 @@ struct FormFooter: View {
         Text(text)
             .font(.caption)
             .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }

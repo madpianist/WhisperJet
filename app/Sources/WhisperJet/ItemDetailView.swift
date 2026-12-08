@@ -210,9 +210,12 @@ private struct RunningView: View {
     @Environment(AppModel.self) private var model
     let item: JobItem
 
-    private let stages = ["diarization", "asr", "alignment", "second_pass", "writing"]
+    private var stages: [String] {
+        let detect = model.settings(for: item).language == "auto"
+        return ["diarization"] + (detect ? ["language"] : []) + ["asr", "alignment", "second_pass", "writing"]
+    }
     private let stageTitles = [
-        "diarization": "Find speakers", "asr": "Transcribe", "alignment": "Time words",
+        "diarization": "Find speakers", "language": "Detect the language", "asr": "Transcribe", "alignment": "Time words",
         "second_pass": "Check for skipped speech", "writing": "Write files",
     ]
 
