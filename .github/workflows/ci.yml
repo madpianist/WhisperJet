@@ -28,15 +28,11 @@ jobs:
   test:
     # The unit tests cover the pure-Python logic (turns, writers, worker protocol) and need
     # no models, GPU or network, so the heavy ML dependencies are not installed here.
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
-        include:
-          - os: macos-latest
-            python-version: "3.12"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -45,10 +41,16 @@ jobs:
       - run: pip install --no-deps -e . && pip install numpy pytest
       - run: pytest -q
 
-  app:
+  macos:
+    # One macOS job for what only a Mac can check: the Swift app build, plus the tests on macOS.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install --no-deps -e . && pip install numpy pytest
+      - run: pytest -q
       - run: swift build --package-path app -c release
 
   package:
