@@ -212,13 +212,13 @@ final class ReviewModel {
         time = target
         updateCurrent()
         let tolerance = precise ? CMTime.zero : CMTime(seconds: 0.25, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 90_000), toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
 
     func skip(_ seconds: Double) { seek(to: time + seconds) }
 
-    /// Jump to the start of a cue and show it.
-    func show(_ cue: Cue) { seek(to: cue.start) }
+    /// Jump to the start of a cue and show it (a millisecond in, so rounding can't land just before it).
+    func show(_ cue: Cue) { seek(to: min(cue.start + 0.001, cue.end)) }
 
     func previousCue() {
         // Within the first moment of a cue, go to the one before it; otherwise to this cue's start.

@@ -26,10 +26,15 @@ struct ReviewView: View {
     @AppStorage("reviewTextSize") private var textSize = 22.0
     @AppStorage("reviewShowCues") private var showCues = true
     @State private var dropTargeted = false
+    /// The picture holds keyboard focus (not the search field), so space and the arrow keys drive playback.
+    @FocusState private var stageFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             ReviewStage(model: model)
+                .focusable()
+                .focusEffectDisabled()
+                .focused($stageFocused)
             SubtitleBand(model: model, textSize: textSize)
             Divider()
             SpeakerTimeline(model: model)
@@ -38,6 +43,8 @@ struct ReviewView: View {
                 .padding(.top, 10)
             TransportBar(model: model)
         }
+        .defaultFocus($stageFocused, true)
+        .background(ReviewKeys(model: model))
         .inspector(isPresented: $showCues) {
             CueList(model: model)
                 .inspectorColumnWidth(min: 260, ideal: 340, max: 520)
@@ -109,6 +116,59 @@ struct ReviewView: View {
     }
 }
 
+// MARK: - Keys
+
+/// Space plays and pauses, ← and → step through the subtitles, ⇧← and ⇧→ skip 5 seconds.
+/// Read from the window's key events directly: SwiftUI shortcuts can't tell an arrow from a
+/// shift-arrow, and AVPlayerView would take the arrows for its own skipping. Typing in a text
+/// field (the search box) is left alone.
+private struct ReviewKeys: NSViewRepresentable {
+    let model: ReviewModel
+
+    func makeNSView(context: Context) -> KeyView { KeyView(model: model) }
+    func updateNSView(_ v: KeyView, context: Context) {}
+
+    final class KeyView: NSView {
+        private let model: ReviewModel
+        private var monitor: Any?
+
+        init(model: ReviewModel) {
+            self.model = model
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let m = monitor { NSEvent.removeMonitor(m) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self else { return event }
+                let key = event.keyCode, number = event.windowNumber
+                let mods = event.modifierFlags.intersection([.shift, .command, .option, .control])
+                let handled = MainActor.assumeIsolated { self.handle(key, mods, window: number) }
+                return handled ? nil : event
+            }
+        }
+
+        private func handle(_ key: UInt16, _ mods: NSEvent.ModifierFlags, window number: Int) -> Bool {
+            guard let window, window.windowNumber == number, !(window.firstResponder is NSText) else { return false }
+            switch (key, mods) {
+            case (49, []): model.togglePlay()  // space
+            case (123, []): model.previousCue()
+            case (124, []): model.nextCue()
+            case (123, .shift): model.skip(-5)
+            case (124, .shift): model.skip(5)
+            default: return false
+            }
+            return true
+        }
+    }
+}
+
 // MARK: - Picture
 
 private struct ReviewStage: View {
@@ -147,6 +207,8 @@ private struct ReviewStage: View {
         .frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { model.togglePlay() }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(model.hasVideo ? "Video" : "Audio")
     }
 }
 
@@ -155,7 +217,7 @@ private struct VideoSurface: NSViewRepresentable {
     let player: AVPlayer
 
     func makeNSView(context: Context) -> AVPlayerView {
-        let v = AVPlayerView()
+        let v = PassiveAVPlayerView()
         v.controlsStyle = .none
         v.videoGravity = .resizeAspect
         v.player = player
@@ -165,6 +227,12 @@ private struct VideoSurface: NSViewRepresentable {
     func updateNSView(_ v: AVPlayerView, context: Context) {
         if v.player !== player { v.player = player }
     }
+}
+
+/// AVPlayerView takes the keyboard and handles space and the arrow keys itself (arrows skip by
+/// its own amount). The review window has its own keys, so this one never becomes first responder.
+private final class PassiveAVPlayerView: AVPlayerView {
+    override var acceptsFirstResponder: Bool { false }
 }
 
 /// For audio files: who is speaking now, large.
@@ -276,15 +344,10 @@ private struct TransportBar: View {
         HStack(spacing: 14) {
             HStack(spacing: 4) {
                 button("backward.end.fill", "Previous subtitle (←)") { model.previousCue() }
-                    .keyboardShortcut(.leftArrow, modifiers: [])
                 button("gobackward.5", "Back 5 seconds (⇧←)") { model.skip(-5) }
-                    .keyboardShortcut(.leftArrow, modifiers: .shift)
                 button(model.isPlaying ? "pause.fill" : "play.fill", "Play or pause (space)", size: 22) { model.togglePlay() }
-                    .keyboardShortcut(.space, modifiers: [])
                 button("goforward.5", "Forward 5 seconds (⇧→)") { model.skip(5) }
-                    .keyboardShortcut(.rightArrow, modifiers: .shift)
                 button("forward.end.fill", "Next subtitle (→)") { model.nextCue() }
-                    .keyboardShortcut(.rightArrow, modifiers: [])
             }
             .disabled(model.phase != .ready)
             Text("\(formatPrecise(model.time)) / \(formatPrecise(model.duration))")
@@ -328,6 +391,7 @@ private struct TransportBar: View {
         }
         .buttonStyle(.borderless)
         .help(help)
+        .accessibilityLabel(help.replacingOccurrences(of: #" \(.*\)$"#, with: "", options: .regularExpression))
     }
 
     private func rateLabel(_ r: Float) -> String {

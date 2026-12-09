@@ -77,7 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Subtitles (opened with WhisperJet from Finder) open for review with their video.
             let subs = urls.filter { Subtitles.extensions.contains($0.pathExtension.lowercased()) }
             for s in subs {
-                if let t = ReviewTarget.from([s]) { AppModel.shared.reviewRequests.append(t) }
+                if let t = ReviewTarget.from([s]) {
+                    AppModel.shared.reviewRequests.append(t)
+                } else {
+                    AppModel.alertNoMediaForSubtitles()
+                }
             }
             AppModel.shared.add(urls.filter { !subs.contains($0) })
         }
@@ -123,11 +127,15 @@ extension AppModel {
         panel.message = "Choose a video or audio file to review. Its subtitles are found by name, or choose both."
         guard panel.runModal() == .OK else { return nil }
         if let target = ReviewTarget.from(panel.urls) { return target }
+        Self.alertNoMediaForSubtitles()
+        return nil
+    }
+
+    static func alertNoMediaForSubtitles() {
         let alert = NSAlert()
         alert.messageText = "No video or audio file found for these subtitles"
-        alert.informativeText = "Choose the video or audio file too (select both files), or put the subtitles next to it with the same name."
+        alert.informativeText = "Use File › Open for Review… and select the video or audio file too, or put the subtitles next to it with the same name."
         alert.runModal()
-        return nil
     }
 
     func presentChooseOutputFolder() {

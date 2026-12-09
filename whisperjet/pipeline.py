@@ -439,7 +439,7 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
 
     timings["total"] = time.time() - t0
     meta = {
-        "source": str(path),
+        "source": str(path.resolve()),
         "duration_sec": round(duration, 2),
         "speakers_detected": n_spk,
         "speakers": speaker_summary(turns),
