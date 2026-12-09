@@ -1,7 +1,8 @@
 # speaker|text  (synthetic 3-speaker Spanish conversation for tests/make_sample.sh)
+# Voices must sound like different people to a speaker model: Eddy and Reed are near-identical (cosine 0.85).
 @A=Eddy (Spanish (Spain))
 @B=Paulina
-@C=Reed (Spanish (Mexico))
+@C=Rocko (Spanish (Mexico))
 A|Bienvenidos a este documental sobre la pesca artesanal en la costa de Yucatán. Hoy nos acompañan Lucía, bióloga marina, y Martín, pescador desde hace treinta años.
 B|Gracias por la invitación. Para mí es un tema muy importante.
 C|Sí, gracias. Es un gusto estar aquí.
