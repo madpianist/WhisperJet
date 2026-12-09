@@ -19,6 +19,8 @@ struct JobSettings: Codable, Equatable, Hashable, Sendable {
         }
     }
 
+    /// A Whisper language code ("en", "es", ...), or "auto" to detect it.
+    var language = "auto"
     var speakerMode: SpeakerMode = .auto
     var speakers = 2
     var minSpeakers = 2
@@ -35,9 +37,32 @@ struct JobSettings: Codable, Equatable, Hashable, Sendable {
 
     static let allFormats = ["txt", "srt", "vtt", "json", "rttm"]
 
+    init() {}
+
+    /// Settings saved by an older version lack newer keys; those keep their defaults
+    /// instead of failing the whole decode (which would drop the saved queue).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = JobSettings()
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? d.language
+        speakerMode = try c.decodeIfPresent(SpeakerMode.self, forKey: .speakerMode) ?? d.speakerMode
+        speakers = try c.decodeIfPresent(Int.self, forKey: .speakers) ?? d.speakers
+        minSpeakers = try c.decodeIfPresent(Int.self, forKey: .minSpeakers) ?? d.minSpeakers
+        maxSpeakers = try c.decodeIfPresent(Int.self, forKey: .maxSpeakers) ?? d.maxSpeakers
+        sensitivity = try c.decodeIfPresent(String.self, forKey: .sensitivity) ?? d.sensitivity
+        prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? d.prompt
+        engine = try c.decodeIfPresent(String.self, forKey: .engine) ?? d.engine
+        model = try c.decodeIfPresent(String.self, forKey: .model) ?? d.model
+        formats = try c.decodeIfPresent([String].self, forKey: .formats) ?? d.formats
+        separateVocals = try c.decodeIfPresent(Bool.self, forKey: .separateVocals) ?? d.separateVocals
+        sileroVAD = try c.decodeIfPresent(Bool.self, forKey: .sileroVAD) ?? d.sileroVAD
+        numbersAsWords = try c.decodeIfPresent(Bool.self, forKey: .numbersAsWords) ?? d.numbersAsWords
+    }
+
     /// The engine's Options fields (see whisperjet/pipeline.py).
     func engineOptions() -> [String: Any] {
         var o: [String: Any] = [
+            "language": language,
             "engine": engine,
             "model": model,
             "speaker_sensitivity": sensitivity,
@@ -58,11 +83,12 @@ struct JobSettings: Codable, Equatable, Hashable, Sendable {
         return o
     }
 
-    /// One line: speakers · engine · files.
+    /// One line: language · speakers · engine · files.
     var summary: String {
         let engineName = engine == "nemotron" ? "Nemotron" : (model == "large-v3-turbo" ? "Whisper turbo" : "Whisper large-v3")
         let files = Self.allFormats.filter { formats.contains($0) }.joined(separator: ", ")
-        return [speakerSummary, engineName, files].filter { !$0.isEmpty }.joined(separator: " · ")
+        let lang = language == "auto" ? "Any language" : Languages.name(language)
+        return [lang, speakerSummary, engineName, files].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var speakerSummary: String {
@@ -72,6 +98,30 @@ struct JobSettings: Codable, Equatable, Hashable, Sendable {
         case .range: "\(min(minSpeakers, maxSpeakers))–\(max(minSpeakers, maxSpeakers)) speakers"
         }
     }
+}
+
+/// The languages Whisper can transcribe, by code (mlx_whisper.tokenizer.LANGUAGES).
+enum Languages {
+    static let codes = [
+        "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id", "hi",
+        "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no", "th", "ur", "hr", "bg", "lt", "la",
+        "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", "az", "sl", "kn", "et", "mk", "br", "eu", "is", "hy",
+        "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", "si", "km", "sn", "yo", "so", "af", "oc", "ka", "be",
+        "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo", "ht", "ps", "tk", "nn", "mt", "sa", "lb", "my", "bo", "tl",
+        "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue",
+    ]
+
+    /// Codes Whisper spells differently from the system's language codes.
+    private static let systemCode = ["jw": "jv"]
+
+    /// The language's name in the user's language ("English", "Spanish"), else its code.
+    static func name(_ code: String) -> String {
+        let name = Locale.current.localizedString(forLanguageCode: systemCode[code] ?? code)
+        return name.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? code
+    }
+
+    /// All codes, ordered by name.
+    static let byName: [String] = codes.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
 }
 
 struct SpeakerStat: Codable, Hashable, Sendable {
@@ -92,13 +142,15 @@ struct JobResult: Codable, Hashable, Sendable {
     var source: String
     var durationSec: Double
     var speakersDetected: Int?
+    /// The transcript's language (detected, or as chosen); missing in transcripts made before detection existed.
+    var language: String?
     var speakers: [SpeakerStat]
     var speedXRealtime: Double?
     var outDir: String?
     var outputs: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case source, speakers, outputs
+        case source, speakers, outputs, language
         case durationSec = "duration_sec"
         case speakersDetected = "speakers_detected"
         case speedXRealtime = "speed_x_realtime"

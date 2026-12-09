@@ -189,7 +189,7 @@ def doctor() -> dict:
     from huggingface_hub import get_token
 
     from .asr import MLX_MODELS
-    from .pipeline import DIARIZATION_MODEL, SPANISH_ALIGN_MODEL, hf_token
+    from .pipeline import DIARIZATION_MODEL, hf_token
 
     checks = []
     ffmpeg = shutil.which("ffmpeg")
@@ -224,13 +224,13 @@ def doctor() -> dict:
         )
     )
     whisper = _hf_cached(MLX_MODELS["large-v3"], "config.json")
-    align = _hf_cached(SPANISH_ALIGN_MODEL, "config.json")
     checks.append(
         _check(
             "models",
             "Whisper and word-timing models",
-            whisper and align,
-            "downloaded" if whisper and align else "will download on first run (about 4 GB)",
+            whisper,
+            ("Whisper downloaded" if whisper else "Whisper downloads on first run (about 3 GB)")
+            + "; each language's word-timing model downloads the first time it is used",
             required=False,
         )
     )

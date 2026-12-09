@@ -56,7 +56,7 @@ def test_gap_splits_same_speaker():
 
 def test_rename_by_first_appearance_and_custom_names():
     turns = [{"speaker": "SPEAKER_03"}, {"speaker": "SPEAKER_01"}, {"speaker": "SPEAKER_03"}]
-    rename_speakers(turns, {"Hablante 2": "Ana"})
+    rename_speakers(turns, {"Hablante 2": "Ana"}, label="Hablante")
     assert [t["speaker"] for t in turns] == ["Hablante 1", "Ana", "Hablante 1"]
 
 
@@ -71,7 +71,7 @@ def test_speech_regions_merge_and_pad():
 
 def test_writers(tmp_path):
     turns = build_turns([{"start": 0, "end": 2, "text": "", "words": [w("Hola.", 0, 0.5, "A"), w("Sí.", 1, 1.3, "B")]}])
-    rename_speakers(turns, {})
+    rename_speakers(turns, {}, label="Hablante")
     write_txt(turns, tmp_path / "a.txt")
     write_srt(turns, tmp_path / "a.srt")
     assert "[0:00:00] Hablante 1: Hola." in (tmp_path / "a.txt").read_text()
@@ -204,17 +204,17 @@ def test_speaker_summary_and_txt_header(tmp_path):
             }
         ]
     )
-    rename_speakers(turns, {})
+    rename_speakers(turns, {}, label="Hablante")
     s = speaker_summary(turns)
     assert [(x["speaker"], x["speaker_id"], x["turns"], x["talk_sec"]) for x in s] == [
         ("Hablante 1", "A", 2, 60.5),
         ("Hablante 2", "B", 1, 0.4),
     ]
-    write_txt(turns, tmp_path / "a.txt", header=txt_header(s))
+    write_txt(turns, tmp_path / "a.txt", header=txt_header(s, "es"))
     text = (tmp_path / "a.txt").read_text()
     assert text.startswith("# 2 hablantes detectados (tiempo de habla: Hablante 1 1:00, Hablante 2 0:00)")
     assert "[0:00:02] Hablante 2: Sí." in text
-    assert txt_header([{"speaker": "X", "talk_sec": 3725.4}]).startswith(
+    assert txt_header([{"speaker": "X", "talk_sec": 3725.4}], "es").startswith(
         "# 1 hablante detectado (tiempo de habla: X 1:02:05)"
     )
 

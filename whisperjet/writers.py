@@ -24,15 +24,25 @@ def _duration(seconds: float) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
 
 
-def txt_header(speakers: list[dict]) -> str:
-    """Two-line summary so a wrong speaker count is easy to spot (then re-run with --speakers N)."""
+def txt_header(speakers: list[dict], language: str | None = None) -> str:
+    """Two-line summary so a wrong speaker count is easy to spot (then re-run with --speakers N).
+
+    In Spanish for Spanish transcripts, in English otherwise.
+    """
     talk = ", ".join(f"{s['speaker']} {_duration(s['talk_sec'])}" for s in speakers)
     n = len(speakers)
-    found = "1 hablante detectado" if n == 1 else f"{n} hablantes detectados"
+    if language == "es":
+        found = "1 hablante detectado" if n == 1 else f"{n} hablantes detectados"
+        return (
+            f"# {found} (tiempo de habla: {talk})\n"
+            "# Si el número no es correcto, vuelve a procesar indicando el número de hablantes "
+            "(en la app, o --speakers N), o une dos hablantes dándoles el mismo nombre.\n\n"
+        )
+    found = "1 speaker detected" if n == 1 else f"{n} speakers detected"
     return (
-        f"# {found} (tiempo de habla: {talk})\n"
-        "# Si el número no es correcto, vuelve a procesar indicando el número de hablantes "
-        "(en la app, o --speakers N), o une dos hablantes dándoles el mismo nombre.\n\n"
+        f"# {found} (talk time: {talk})\n"
+        "# If the count is wrong, process the file again with the number of speakers "
+        "(in the app, or --speakers N), or merge two speakers by giving them the same name.\n\n"
     )
 
 

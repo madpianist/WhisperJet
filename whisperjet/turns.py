@@ -50,6 +50,30 @@ def _smooth_speakers(words: list[dict], max_dur: float = 0.6, max_pause: float =
         w["speaker"] = a
 
 
+def interpolate_words(segments: list[dict]) -> list[dict]:
+    """Approximate word times for segments no aligner could time (a language without one).
+
+    Each word gets a share of its segment's time in proportion to its length, so
+    subtitles can still be split and speakers still change mid-segment, if less
+    precisely than with forced alignment.
+    """
+    out = []
+    for seg in segments:
+        tokens = seg["text"].split()
+        weights = [len(t) + 1 for t in tokens]  # +1: the space, so short words still take time
+        total = sum(weights) or 1
+        span = seg["end"] - seg["start"]
+        words, t = [], seg["start"]
+        for tok, wgt in zip(tokens, weights):
+            end = t + span * wgt / total
+            words.append({"word": tok, "start": round(t, 3), "end": round(end, 3)})
+            t = end
+        if words:
+            words[-1]["end"] = seg["end"]
+        out.append({**seg, "words": words})
+    return out
+
+
 def flatten_words(segments: list[dict]) -> list[dict]:
     words: list[dict] = []
     for seg in segments:
@@ -157,19 +181,41 @@ def build_turns(
     return turns
 
 
+def _unspaced(ch: str) -> bool:
+    """Characters of scripts written without spaces between words (Chinese, Japanese, Thai, ...)."""
+    o = ord(ch)
+    return (
+        0x3000 <= o <= 0x30FF  # CJK punctuation, hiragana, katakana
+        or 0x3400 <= o <= 0x4DBF  # CJK extension A
+        or 0x4E00 <= o <= 0x9FFF  # CJK ideographs
+        or 0xF900 <= o <= 0xFAFF  # CJK compatibility ideographs
+        or 0xFF00 <= o <= 0xFFEF  # full-width forms
+        or 0x0E00 <= o <= 0x0EFF  # Thai, Lao
+        or 0x1000 <= o <= 0x109F  # Myanmar
+        or 0x1780 <= o <= 0x17FF  # Khmer
+    )
+
+
 def join_words(words: list[str]) -> str:
-    text = " ".join(w.strip() for w in words if w.strip())
+    """Join words with spaces, except between characters of scripts written without them."""
+    text = ""
+    for w in (w.strip() for w in words):
+        if not w:
+            continue
+        if text and not (_unspaced(text[-1]) and _unspaced(w[0])):
+            text += " "
+        text += w
     for p in (" ,", " .", " ?", " !", " ;", " :", " …"):
         text = text.replace(p, p[1:])
     return text.replace("¿ ", "¿").replace("¡ ", "¡")
 
 
-def rename_speakers(turns: list[dict], names: dict[str, str]) -> list[dict]:
-    """Apply SPEAKER_00=Ana style names, and number speakers by first appearance."""
+def rename_speakers(turns: list[dict], names: dict[str, str], label: str = "Speaker") -> list[dict]:
+    """Apply SPEAKER_00=Ana style names, and number the others by first appearance ("Speaker 1")."""
     order: dict[str, str] = {}
     for t in turns:
         if t["speaker"] not in order:
-            order[t["speaker"]] = f"Hablante {len(order) + 1}"
+            order[t["speaker"]] = f"{label} {len(order) + 1}"
     for t in turns:
         raw = t["speaker"]
         t["speaker_id"] = raw

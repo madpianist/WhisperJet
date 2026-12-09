@@ -91,3 +91,38 @@ def split_regions(regions: list[Region], turns: Iterable[Region], max_len: float
             start = cut
         out.append((round(start, 3), round(e, 3)))
     return out
+
+
+def sample_windows(regions: list[Region], count: int = 3, length: float = 30.0) -> list[list[Region]]:
+    """Up to `count` samples of `length` seconds of speech, spread over the recording.
+
+    Each sample is a list of spans (pieces of speech regions) whose durations add up
+    to at most `length`. Samples are centred at evenly spaced points of the speech
+    timeline (silence removed), so a long intro by one speaker doesn't decide alone.
+    """
+    regions = sorted((s, e) for s, e in regions if e > s)
+    total = speech_coverage(regions)
+    if total <= 0:
+        return []
+    if total <= length * count:
+        count = max(1, min(count, int(total // length) or 1))
+    samples = []
+    for k in range(count):
+        # Offset of this sample's start on the speech-only timeline.
+        start = min(max(0.0, total * (k + 0.5) / count - length / 2), max(0.0, total - length))
+        want, skipped, spans = length, 0.0, []
+        for s, e in regions:
+            if want <= 0:
+                break
+            dur = e - s
+            if skipped + dur <= start:
+                skipped += dur
+                continue
+            a = s + max(0.0, start - skipped)
+            b = min(e, a + want)
+            spans.append((round(a, 3), round(b, 3)))
+            want -= b - a
+            skipped += dur
+            start = skipped  # later regions are taken from their beginning
+        samples.append(spans)
+    return samples

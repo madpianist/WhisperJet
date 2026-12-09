@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from .regions import Region
+from .regions import Region, sample_windows
 
 SAMPLE_RATE = 16000
 
@@ -37,7 +37,7 @@ ANTI_HALLUCINATION = {
 def numeral_symbol_tokens() -> tuple[int, ...]:
     """Whisper large-v3 tokens that contain a digit or a number-like symbol.
 
-    Suppressing them makes Whisper write numbers out in words ("treinta años"),
+    Suppressing them makes Whisper write numbers out in words ("thirty years", "treinta años"),
     which the wav2vec2 aligner can time, so those words get a proper speaker too.
     """
     from mlx_whisper.tokenizer import get_tokenizer
@@ -45,6 +45,32 @@ def numeral_symbol_tokens() -> tuple[int, ...]:
     tok = get_tokenizer(multilingual=True, num_languages=100)
     symbols = set("0123456789%$€£°")
     return tuple(i for i in range(tok.eot) if symbols & set(tok.decode([i])))
+
+
+def detect_language(audio: np.ndarray, model: str = "large-v3", clips: list[Region] | None = None) -> tuple[str, float]:
+    """Whisper's language guess for the recording: (code, probability).
+
+    Whisper only listens to 30 s at a time, so we score a few 30 s samples of speech
+    spread over the file (silence and music left out when clips are given) and add
+    up their language probabilities.
+    """
+    import mlx.core as mx
+    from mlx_whisper.audio import N_FRAMES, N_SAMPLES, log_mel_spectrogram, pad_or_trim
+    from mlx_whisper.transcribe import ModelHolder
+
+    whisper = ModelHolder.get_model(MLX_MODELS.get(model, model), mx.float16)
+    samples = sample_windows(clips or [(0.0, len(audio) / SAMPLE_RATE)])
+    totals: dict[str, float] = {}
+    for spans in samples:
+        chunk = np.concatenate([audio[int(s * SAMPLE_RATE) : int(e * SAMPLE_RATE)] for s, e in spans])
+        mel = log_mel_spectrogram(chunk, n_mels=whisper.dims.n_mels, padding=N_SAMPLES)
+        _, probs = whisper.detect_language(pad_or_trim(mel, N_FRAMES, axis=-2).astype(mx.float16))
+        for lang, p in probs.items():
+            totals[lang] = totals.get(lang, 0.0) + float(p)
+    if not totals:
+        raise ValueError("no speech to detect the language from; choose the language instead")
+    lang = max(totals, key=totals.get)
+    return lang, totals[lang] / len(samples)
 
 
 class _Bar:
@@ -82,7 +108,7 @@ def _frame_progress(report: Callable[[float], None] | None):
 def transcribe_mlx(
     audio: np.ndarray,
     model: str = "large-v3",
-    language: str = "es",
+    language: str = "en",
     initial_prompt: str | None = None,
     clips: list[Region] | None = None,
     beam_size: int | None = None,

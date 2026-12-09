@@ -1,0 +1,15 @@
+# speaker|text  (synthetic 2-speaker English conversation for tests/make_sample.sh)
+@A=Daniel (English (UK))
+@B=Samantha
+A|Welcome to the show. Today I am talking with Laura, who restores old wooden boats on the coast of Maine.
+B|Thanks for having me. It is a pleasure to be here.
+A|Laura, how did you get started with boats?
+B|My grandfather built fishing boats for forty years. I spent every summer in his workshop, sanding and painting.
+A|And what is the hardest part of the job today?
+B|Finding good timber. White oak and cedar are expensive, and the best pieces are hard to get.
+A|Do you ever build new boats, or only restore old ones?
+B|Mostly restoration. But last spring we launched a small sailboat that we built from scratch, and that was a proud moment.
+A|What would you tell someone who wants to learn the craft?
+B|Be patient. Wood teaches you slowly, and every mistake costs you a week.
+A|Great advice. Thank you, Laura.
+B|Thank you. It was fun.

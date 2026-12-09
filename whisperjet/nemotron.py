@@ -3,7 +3,7 @@
 The 30B speech-LLM stays loaded in a local `nemo-speech serve` process (Metal on
 Apple Silicon); each speech region is sent to its OpenAI-style chat completions
 endpoint and comes back as text with word times, which we group into
-sentence-sized segments for the Spanish wav2vec2 aligner, like Whisper's output.
+sentence-sized segments for the wav2vec2 word aligner, like Whisper's output.
 
 Setup (once): build NeMo-Speech.cpp with the `metal-server` preset and download a
 GGUF decoder plus its encoder file into one folder; see the README. Locations come
@@ -55,12 +55,21 @@ def model_path() -> str:
     return str(path)
 
 
+def _whisper_language_name(code: str) -> str | None:
+    try:
+        from mlx_whisper.tokenizer import LANGUAGES
+    except ImportError:
+        return None
+    name = LANGUAGES.get(code)
+    return name.title() if name else None
+
+
 def instruction(language: str, prompt: str | None) -> str | None:
     """Prompt for the speech-LLM: the server's default when no context is given, else the model card's
     "names and terms" instruction with the language spelled out (a custom instruction replaces the default)."""
     if not prompt:
         return None
-    lang = LANGUAGE_NAMES.get(language)
+    lang = LANGUAGE_NAMES.get(language) or _whisper_language_name(language)
     said = f" The speech is in {lang}; do not translate." if lang else ""
     return f"Transcribe with punctuation and capitalization.{said} Context terms: {prompt}"
 
@@ -96,7 +105,7 @@ def parse_response(resp: dict, offset: float, region_end: float) -> tuple[list[d
     """(segments, words) on the full-file timeline from a chat completion.
 
     The whole window becomes one segment: Nemotron's own word times can be off by
-    seconds, so the Spanish wav2vec2 aligner times the words within the window.
+    seconds, so the wav2vec2 aligner times the words within the window.
     Words keep Nemotron's own times and speaker labels, for comparison.
     """
     tr = resp.get("transcription") or {}

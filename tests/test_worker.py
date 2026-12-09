@@ -21,8 +21,11 @@ def _transcript(tmp_path):
     ]
     for t in turns:
         t["text"] = t["words"][0]["word"]
-    turns = rename_speakers(turns, {})
-    meta = {"speakers": speaker_summary(turns), "options": {"formats": ["txt", "srt", "json"], "max_gap": 1.5}}
+    turns = rename_speakers(turns, {}, label="Hablante")
+    meta = {
+        "speakers": speaker_summary(turns),
+        "options": {"language": "es", "formats": ["txt", "srt", "json"], "max_gap": 1.5},
+    }
     write_outputs(turns, meta, tmp_path, "entrevista", ["txt", "srt", "json"])
     return tmp_path / "entrevista.json"
 

@@ -1,3 +1,3 @@
-"""WhisperJet: Spanish transcription with speaker diarization."""
+"""WhisperJet: transcription with speaker diarization on Apple Silicon."""
 
 __version__ = "0.1.0"
