@@ -51,6 +51,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>LSItemContentTypes</key>
       <array><string>public.audio</string><string>public.movie</string><string>public.folder</string></array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Subtitles</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>srt</string><string>vtt</string></array>
+    </dict>
   </array>
 </dict>
 </plist>

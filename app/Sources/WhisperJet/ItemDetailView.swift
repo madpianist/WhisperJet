@@ -144,13 +144,31 @@ private struct OpenLogLink: View {
 
 // MARK: - Header
 
+/// Opens the review window: the source played with its subtitles underneath, in sync.
+struct ReviewButton: View {
+    @Environment(\.openWindow) private var openWindow
+    let item: JobItem
+
+    var body: some View {
+        Button {
+            if let t = item.reviewTarget { openWindow(id: "review", value: t) }
+        } label: {
+            Label("Review", systemImage: item.isVideo ? "play.rectangle" : "captions.bubble")
+        }
+        .disabled(item.reviewTarget == nil)
+        .help(item.reviewTarget == nil
+            ? "Needs SRT or VTT subtitles: turn them on in the settings and run again"
+            : "Play the \(item.isVideo ? "video" : "audio") with its subtitles underneath, to check them")
+    }
+}
+
 private struct DetailHeader: View {
     @Environment(AppModel.self) private var model
     let item: JobItem
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "waveform")
+            Image(systemName: item.isVideo ? "film" : "waveform")
                 .font(.system(size: 22))
                 .foregroundStyle(.secondary)
                 .frame(width: 40, height: 40)
@@ -168,6 +186,7 @@ private struct DetailHeader: View {
             }
             Spacer()
             if item.status == .done {
+                ReviewButton(item: item)
                 if let txt = item.output("txt") {
                     Button("Open Transcript") { NSWorkspace.shared.open(txt) }
                 }
@@ -288,16 +307,20 @@ private struct ResultView: View {
     let player: Player
     @State private var transcript: Transcript?
     @State private var loadError: String?
+    /// What the player plays: the source, or a preview copy for formats AVFoundation can't open (MKV, WebM, OGG).
+    @State private var playable: URL?
 
     var body: some View {
+        let media = playable ?? item.url
         HStack(spacing: 0) {
-            SpeakersPanel(item: item, transcript: transcript, player: player)
+            SpeakersPanel(item: item, media: media, transcript: transcript, player: player)
                 .frame(width: 300)
             Divider()
-            TranscriptPane(item: item, transcript: transcript, loadError: loadError, player: player)
+            TranscriptPane(item: item, media: media, transcript: transcript, loadError: loadError, player: player)
                 .frame(minWidth: 320, maxWidth: .infinity)
         }
         .task(id: "\(item.id)-\(item.revision)-\(item.outDir?.path ?? "")") { await load() }
+        .task(id: item.url) { playable = (try? await MediaPreview.playable(item.url) { _ in })?.url }
     }
 
     private func load() async {
@@ -319,6 +342,7 @@ private func colorIndex(_ speaker: String, in stats: [SpeakerStat]) -> Int {
 private struct SpeakersPanel: View {
     @Environment(AppModel.self) private var model
     let item: JobItem
+    let media: URL
     let transcript: Transcript?
     let player: Player
     @State private var names: [String: String] = [:]
@@ -407,7 +431,7 @@ private struct SpeakersPanel: View {
         guard let turns = transcript?.turns.filter({ $0.speaker == speaker }),
               let best = turns.max(by: { ($0.end - $0.start) < ($1.end - $1.start) })
         else { return }
-        player.play(item.url, from: best.start, until: min(best.end, best.start + 8))
+        player.play(media, from: best.start, until: min(best.end, best.start + 8))
     }
 
     private func apply() async {
@@ -427,6 +451,7 @@ private struct SpeakersPanel: View {
 
 private struct TranscriptPane: View {
     let item: JobItem
+    let media: URL
     let transcript: Transcript?
     let loadError: String?
     let player: Player
@@ -457,7 +482,7 @@ private struct TranscriptPane: View {
             if let loadError {
                 ContentUnavailableView("Couldn't read the transcript", systemImage: "doc.questionmark", description: Text(loadError))
             } else if let t = transcript {
-                TurnList(turns: filtered(t), stats: item.result?.speakers ?? [], item: item, player: player)
+                TurnList(turns: filtered(t), stats: item.result?.speakers ?? [], media: media, player: player)
             } else {
                 ProgressView().frame(maxHeight: .infinity)
             }
@@ -476,18 +501,18 @@ private struct TranscriptPane: View {
 private struct TurnList: View {
     let turns: [Transcript.Turn]
     let stats: [SpeakerStat]
-    let item: JobItem
+    let media: URL
     let player: Player
 
     var body: some View {
         ScrollViewReader { proxy in
             List(turns) { turn in
-                let playing = player.isPlaying && player.url == item.url
+                let playing = player.isPlaying && player.url == media
                     && player.time >= turn.start && player.time < turn.end + 0.3
                 TurnRow(turn: turn, color: speakerPalette[colorIndex(turn.speaker, in: stats) % speakerPalette.count],
                         playing: playing)
                     .contentShape(Rectangle())
-                    .onTapGesture { player.play(item.url, from: max(0, turn.start - 0.2)) }
+                    .onTapGesture { player.play(media, from: max(0, turn.start - 0.2)) }
                     .listRowSeparator(.hidden)
                     .listRowBackground(playing ? Color.accentColor.opacity(0.1) : Color.clear)
                     .id(turn.id)
@@ -500,7 +525,7 @@ private struct TurnList: View {
     }
 
     private var currentTurn: Double? {
-        guard player.isPlaying, player.url == item.url else { return nil }
+        guard player.isPlaying, player.url == media else { return nil }
         return turns.last { $0.start <= player.time }?.id
     }
 }

@@ -55,7 +55,8 @@ Accept the model terms at https://huggingface.co/pyannote/speaker-diarization-co
 
 ```bash
 whisperjet interview.mp3                           # -> out/interview/interview.{txt,srt,vtt,json}
-whisperjet recordings/                              # every audio file in a folder
+whisperjet interview.mp4                           # video works too: its soundtrack is transcribed
+whisperjet recordings/                              # every audio and video file in a folder
 whisperjet panel.mp3 --min-speakers 6 --max-speakers 12
 whisperjet interview.mp3 --speakers 2 --name "Speaker 1=Ana" --name "Speaker 2=Luis"
 whisperjet interview.mp3 --prompt "Interview with Ana Gómez in Mérida, Yucatán."
@@ -72,6 +73,8 @@ Tips for accuracy:
 - To rename or merge speakers afterwards without running any model:
   `whisperjet rename out/interview/interview.json --name "Speaker 1=Ana" --name "Speaker 3=Ana"`.
 - `--model large-v3-turbo` is several times faster with a small accuracy cost.
+- Video files (MP4, MOV, M4V, MKV, WebM, AVI and others ffmpeg reads) are handled like audio: only the soundtrack is decoded, so a long video costs about the same as its audio.
+  When several inputs share a name (`interview.mp4` and `interview.wav`), each gets its own folder (`out/interview.mp4/`, `out/interview.wav/`).
 
 ## Mac app
 
@@ -94,6 +97,12 @@ Every file gets its own subfolder in the output folder you pick, for example `~/
 - When a file is done, the speakers panel lets you listen to each speaker and name them ("Speaker 1" becomes "Ana").
   Giving two speakers the same name merges them. The transcript and subtitles are rewritten instantly.
 - Click any line of the transcript to hear it.
+- **Review** (on a finished file, or File › Open for Review… ⇧⌘O for any video or audio file and its SRT) opens a player with the subtitles underneath, in sync, to check them without VLC.
+  Each subtitle shows its speaker in that speaker's color; a timeline of colored blocks shows who speaks when, and clicking it jumps there.
+  ← and → step from subtitle to subtitle, ⇧← and ⇧→ skip 5 seconds, space plays and pauses; the list on the right jumps to any subtitle.
+  The subtitles reload when the SRT changes (renaming speakers, or editing it in a text editor), and you can drop another SRT or VTT on the window.
+  Opening an SRT with WhisperJet in Finder finds its video by name, or from the transcript for WhisperJet's own output.
+  Formats the Mac can't play directly (MKV, WebM, AVI, OGG) get a playable copy once, kept in `~/Library/Caches/WhisperJet/Previews`.
 - Files that were already transcribed into the output folder show as done; Run Again reuses the cached steps.
 - The Mac does not sleep while the queue runs, and a notification says when it is finished.
 - The queue is kept when you quit. Window › Log shows the engine log (also in `~/Library/Logs/WhisperJet/engine.log`).
@@ -178,6 +187,7 @@ ruff check . && ruff format --check .
 ```
 
 `tests/make_sample.sh` builds synthetic conversations with macOS `say` for end-to-end checks (Spanish by default; `tests/make_sample.sh tests/sample_truth_en.txt interview_en` makes an English one), and `tests/score_sample.py` scores a run against the ground truth.
+`tests/make_video_sample.sh` turns one into a video (MP4, or MKV and WebM to test conversion) whose picture lights up a box for whoever really speaks, to check the review window's sync by eye.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
 
 ## License

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     @State private var dropTargeted = false
 
     var body: some View {
@@ -55,6 +56,11 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 StartStopButton()
             }
+        }
+        .onChange(of: model.reviewRequests, initial: true) { _, requests in
+            guard !requests.isEmpty else { return }
+            model.reviewRequests = []
+            for t in requests { openWindow(id: "review", value: t) }
         }
         .sheet(isPresented: $model.showSetup) {
             SetupView()
@@ -134,7 +140,7 @@ struct DropZone: View {
             Image(systemName: "waveform.badge.plus")
                 .font(.system(size: 54, weight: .light))
                 .foregroundStyle(.secondary)
-            Text("Drop audio files here")
+            Text("Drop audio or video files here")
                 .font(.title2.weight(.semibold))
             Text("MP3, WAV, M4A, video files, or whole folders.\nEach file gets its own folder of transcripts and subtitles.")
                 .multilineTextAlignment(.center)
@@ -151,6 +157,7 @@ struct DropZone: View {
 
 struct QueueSidebar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -184,6 +191,9 @@ struct QueueSidebar: View {
             Button("Cancel") { model.cancel(item.id) }
         } else {
             Button(item.status == .pending ? "Run Now" : "Run Again") { model.runAgain(ids) }
+        }
+        if let target = item.reviewTarget {
+            Button("Review") { openWindow(id: "review", value: target) }
         }
         if let dir = item.outDir, FileManager.default.fileExists(atPath: dir.path) {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([dir]) }

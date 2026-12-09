@@ -1,4 +1,4 @@
-"""End-to-end: audio -> diarization -> ASR on speech regions -> word alignment -> speaker turns."""
+"""End-to-end: audio (or a video's soundtrack) -> diarization -> ASR on speech regions -> word alignment -> speaker turns."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pathlib import Path
 from . import asr as asr_mod
 from . import languages, progress
 from .devices import torch_device
+from .media import load_audio
 from .preprocess import separate_vocals, silero_speech
 from .regions import speech_coverage, speech_regions, split_regions, untranscribed_speech
 from .turns import build_turns, interpolate_words, join_words, rename_speakers, speaker_summary
@@ -295,7 +296,6 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
     """Transcribe one file into out_dir (default out_root/<file stem>); returns the JSON meta plus "outputs"."""
     import pandas as pd
     import whisperx
-    from whisperx.audio import load_audio
 
     requested = opts
     opts = replace(opts, language=check_language(opts.language))
@@ -314,7 +314,7 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
 
     t0 = time.time()
     report.stage("loading")
-    audio = load_audio(str(path))
+    audio = load_audio(path)
     duration = len(audio) / SAMPLE_RATE
     log.info("%s: %.1f min of audio, device=%s", path.name, duration / 60, device)
 
@@ -439,7 +439,7 @@ def transcribe_file(path: Path, out_root: Path, opts: Options, out_dir: Path | N
 
     timings["total"] = time.time() - t0
     meta = {
-        "source": str(path),
+        "source": str(path.resolve()),
         "duration_sec": round(duration, 2),
         "speakers_detected": n_spk,
         "speakers": speaker_summary(turns),

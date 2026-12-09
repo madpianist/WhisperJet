@@ -1,9 +1,11 @@
 import Foundation
 
-/// Audio and video files the engine can read (decoded by ffmpeg).
-let audioExtensions: Set<String> = [
-    "mp3", "wav", "m4a", "flac", "ogg", "aac", "mp4", "mov", "wma", "opus", "aif", "aiff", "caf", "m4v", "mkv", "webm",
+/// Audio and video files the engine can read (decoded by ffmpeg; see whisperjet/media.py).
+let audioExtensions: Set<String> = ["mp3", "wav", "m4a", "flac", "ogg", "oga", "aac", "wma", "opus", "aif", "aiff", "caf"]
+let videoExtensions: Set<String> = [
+    "mp4", "mov", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "mpeg", "ts", "mts", "m2ts", "3gp",
 ]
+let mediaExtensions = audioExtensions.union(videoExtensions)
 
 /// How to process one file. The app keeps one set of defaults; a file can override it.
 struct JobSettings: Codable, Equatable, Hashable, Sendable {
@@ -275,11 +277,18 @@ struct JobItem: Identifiable, Equatable, Sendable {
     }
 
     var name: String { url.lastPathComponent }
+    var isVideo: Bool { videoExtensions.contains(url.pathExtension.lowercased()) }
     var stem: String { url.deletingPathExtension().lastPathComponent }
 
     var transcriptJSON: URL? {
         guard let dir = outDir else { return nil }
         return dir.appendingPathComponent("\(stem).json")
+    }
+
+    /// What to open in the review window: the source and its subtitles (SRT, else WebVTT).
+    var reviewTarget: ReviewTarget? {
+        guard status == .done, let subs = output("srt") ?? output("vtt") else { return nil }
+        return ReviewTarget(media: url, subtitles: subs)
     }
 
     func output(_ ext: String) -> URL? {

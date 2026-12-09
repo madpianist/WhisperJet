@@ -196,7 +196,7 @@ def doctor() -> dict:
     checks.append(
         _check(
             "ffmpeg",
-            "ffmpeg (reads audio files)",
+            "ffmpeg (reads audio and video files)",
             bool(ffmpeg),
             ffmpeg or "not found on PATH",
             "Install it with Homebrew: brew install ffmpeg",
