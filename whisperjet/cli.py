@@ -8,7 +8,7 @@ import logging
 import sys
 from pathlib import Path
 
-AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".mp4", ".mov", ".wma", ".opus"}
+from .media import is_media
 
 
 def parse_names(items, allow_empty: bool = False):
@@ -27,12 +27,19 @@ def collect(inputs):
     files = []
     for p in map(Path, inputs):
         if p.is_dir():
-            files += sorted(f for f in p.rglob("*") if f.suffix.lower() in AUDIO_EXT)
+            files += sorted(f for f in p.rglob("*") if is_media(f) and not f.name.startswith("."))
         elif p.exists():
             files.append(p)
         else:
             raise SystemExit(f"not found: {p}")
     return files
+
+
+def out_dirs(files: list[Path], out: Path) -> list[Path]:
+    """One output folder per file: out/<name>, or out/<name>.<ext> when several files share a name
+    (a camera's interview.mp4 next to the recorder's interview.wav), so neither overwrites the other."""
+    stems = [f.stem for f in files]
+    return [out / (f.stem if stems.count(f.stem) == 1 else f"{f.stem}.{f.suffix.lstrip('.').lower()}") for f in files]
 
 
 def setup_logging(verbose: bool) -> None:
@@ -93,7 +100,7 @@ def main(argv=None):
         epilog="Other commands: 'whisperjet rename' (rename/merge speakers afterwards), 'whisperjet doctor' "
         "(setup check), 'whisperjet worker' (JSON-lines job server used by the Mac app).",
     )
-    ap.add_argument("inputs", nargs="+", help="audio files or folders")
+    ap.add_argument("inputs", nargs="+", help="audio or video files, or folders of them")
     ap.add_argument("-o", "--out", default="out", help="output folder (default: ./out)")
     ap.add_argument(
         "-l",
@@ -193,13 +200,13 @@ def main(argv=None):
     )
     files = collect(a.inputs)
     if not files:
-        raise SystemExit("no audio files found")
+        raise SystemExit("no audio or video files found")
     failed = []
-    for i, f in enumerate(files):
+    for i, (f, out_dir) in enumerate(zip(files, out_dirs(files, Path(a.out)))):
         report.job = str(i)
         report.emit("start", file=str(f), index=i, total=len(files))
         try:
-            result = transcribe_file(f, Path(a.out), opts)
+            result = transcribe_file(f, Path(a.out), opts, out_dir=out_dir)
             report.emit("done", result=result)
         except Exception as e:
             logging.getLogger("whisperjet").exception("failed: %s", f)

@@ -27,6 +27,8 @@ final class AppModel {
     var setupError: String?
     var checkingSetup = false
     var showSetup = false
+    /// Review windows asked for from outside a view (Open With in Finder); the main window opens them.
+    var reviewRequests: [ReviewTarget] = []
 
     var log: [String] = []
     var notifyWhenDone: Bool {
@@ -76,7 +78,7 @@ final class AppModel {
     func add(_ urls: [URL]) {
         var known = Set(items.map { $0.url.standardizedFileURL.path })
         var added: [JobItem] = []
-        for url in urls.flatMap(Self.audioFiles(in:)) {
+        for url in urls.flatMap(Self.mediaFiles(in:)) {
             let path = url.standardizedFileURL.path
             guard known.insert(path).inserted else { continue }
             var item = JobItem(url: url.standardizedFileURL)
@@ -91,18 +93,18 @@ final class AppModel {
         updateBadge()
     }
 
-    static func audioFiles(in url: URL) -> [URL] {
+    static func mediaFiles(in url: URL) -> [URL] {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return [] }
         if !isDir.boolValue {
-            return audioExtensions.contains(url.pathExtension.lowercased()) ? [url] : []
+            return mediaExtensions.contains(url.pathExtension.lowercased()) ? [url] : []
         }
         let walker = FileManager.default.enumerator(
             at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
         )
         var files: [URL] = []
         while let f = walker?.nextObject() as? URL {
-            if audioExtensions.contains(f.pathExtension.lowercased()) { files.append(f) }
+            if mediaExtensions.contains(f.pathExtension.lowercased()) { files.append(f) }
         }
         return files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
@@ -211,7 +213,7 @@ final class AppModel {
         URL(fileURLWithPath: a).standardizedFileURL.path == b.standardizedFileURL.path
     }
 
-    static func readMeta(_ json: URL) throws -> Transcript.Meta {
+    nonisolated static func readMeta(_ json: URL) throws -> Transcript.Meta {
         struct OnlyMeta: Decodable { var meta: Transcript.Meta }
         return try JSONDecoder().decode(OnlyMeta.self, from: Data(contentsOf: json)).meta
     }

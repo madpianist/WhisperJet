@@ -18,6 +18,7 @@ struct WhisperJetApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Add Files…") { model.presentAddFiles() }
                     .keyboardShortcut("o")
+                OpenForReviewButton()
             }
             CommandMenu("Queue") {
                 Button(model.queueRunning ? "Stop" : "Start") {
@@ -33,6 +34,13 @@ struct WhisperJetApp: App {
                 OpenLogButton()
             }
         }
+
+        WindowGroup("Review", id: "review", for: ReviewTarget.self) { $target in
+            if let target {
+                ReviewWindow(target: target)
+            }
+        }
+        .defaultSize(width: 1180, height: 780)
 
         Window("Log", id: "log") {
             LogView().environment(model)
@@ -53,9 +61,26 @@ private struct OpenLogButton: View {
     }
 }
 
+private struct OpenForReviewButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Open for Review…") {
+            if let target = AppModel.shared.presentOpenForReview() { openWindow(id: "review", value: target) }
+        }
+        .keyboardShortcut("o", modifiers: [.command, .shift])
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
-        MainActor.assumeIsolated { AppModel.shared.add(urls) }
+        MainActor.assumeIsolated {
+            // Subtitles (opened with WhisperJet from Finder) open for review with their video.
+            let subs = urls.filter { Subtitles.extensions.contains($0.pathExtension.lowercased()) }
+            for s in subs {
+                if let t = ReviewTarget.from([s]) { AppModel.shared.reviewRequests.append(t) }
+            }
+            AppModel.shared.add(urls.filter { !subs.contains($0) })
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -86,6 +111,23 @@ extension AppModel {
         panel.allowedContentTypes = [.audio, .movie, .audiovisualContent, .folder]
         panel.message = "Choose audio or video files, or folders that contain them"
         if panel.runModal() == .OK { add(panel.urls) }
+    }
+
+    /// Pick a video or audio file (and, optionally, its SRT or VTT) to check in the review window.
+    func presentOpenForReview() -> ReviewTarget? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.audio, .movie, .audiovisualContent]
+            + Subtitles.extensions.compactMap { UTType(filenameExtension: $0) }
+        panel.message = "Choose a video or audio file to review. Its subtitles are found by name, or choose both."
+        guard panel.runModal() == .OK else { return nil }
+        if let target = ReviewTarget.from(panel.urls) { return target }
+        let alert = NSAlert()
+        alert.messageText = "No video or audio file found for these subtitles"
+        alert.informativeText = "Choose the video or audio file too (select both files), or put the subtitles next to it with the same name."
+        alert.runModal()
+        return nil
     }
 
     func presentChooseOutputFolder() {
