@@ -29,14 +29,14 @@ struct JobSettingsForm: View {
             }
             switch settings.speakerMode {
             case .exact:
-                Stepper(value: $settings.speakers, in: 1...20) {
+                Stepper(value: $settings.speakers, in: 1...99) {
                     LabeledContent("Number of speakers", value: "\(settings.speakers)")
                 }
             case .range:
-                Stepper(value: $settings.minSpeakers, in: 1...20) {
+                Stepper(value: $settings.minSpeakers, in: 1...99) {
                     LabeledContent("At least", value: "\(settings.minSpeakers)")
                 }
-                Stepper(value: $settings.maxSpeakers, in: 1...20) {
+                Stepper(value: $settings.maxSpeakers, in: 1...99) {
                     LabeledContent("At most", value: "\(settings.maxSpeakers)")
                 }
             case .auto:

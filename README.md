@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Transcription with speaker diarization for Apple Silicon Macs (M1 or later; Mac only).
-Built for documentary interviews and noisy group recordings with 2 to 20 speakers.
+Built for documentary interviews and noisy group recordings with any number of speakers (2-speaker interviews to large groups).
 It works in the 99 languages Whisper knows, detects the language by itself, and has word-level timing for about 40 of them, English and Spanish included.
 Spanish is the most tested language so far.
 
@@ -134,8 +134,8 @@ Other locations: set `NEMO_SPEECH_BIN` and `NEMOTRON_MODEL`.
 
 ## When you don't know the number of speakers
 
-Just leave out `--speakers`. WhisperJet then looks for 2 to 20 speakers (use `--min-speakers 1`
-for a monologue, or `--max-speakers` to cap it). The top of the `.txt` shows what it found:
+Just leave out `--speakers`. WhisperJet then counts them itself, with no upper limit (use `--min-speakers 1`
+for a monologue, or `--max-speakers` to cap it; a cap is enforced by merging voices, so only set one you are sure of). The top of the `.txt` shows what it found:
 
 ```
 # 2 speakers detected (talk time: Speaker 1 57:30, Speaker 2 1:06)
