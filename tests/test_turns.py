@@ -219,12 +219,14 @@ def test_speaker_summary_and_txt_header(tmp_path):
     )
 
 
-def test_speaker_bounds_default_to_two_or_more():
+def test_speaker_bounds_default_to_two_or_more_with_no_cap():
     from whisperjet.pipeline import Options, speaker_bounds
 
-    assert speaker_bounds(Options()) == (None, 2, 20)
+    assert speaker_bounds(Options()) == (None, 2, None)
     assert speaker_bounds(Options(num_speakers=4, min_speakers=2)) == (4, None, None)
-    assert speaker_bounds(Options(min_speakers=5)) == (None, 5, 20)
+    assert speaker_bounds(Options(min_speakers=5)) == (None, 5, None)
+    assert speaker_bounds(Options(min_speakers=5, max_speakers=3)) == (None, 3, 3)
+    assert speaker_bounds(Options(max_speakers=30)) == (None, 2, 30)
     assert speaker_bounds(Options(max_speakers=1)) == (None, 1, 1)
 
 

@@ -37,7 +37,10 @@ DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
 # test recordings (2, 3 and 6 speakers, clean and noisy, 5 to 68 minutes).
 SPEAKER_SENSITIVITY = {"low": 0.07, "normal": 0.2, "high": 0.3}
 DEFAULT_MIN_SPEAKERS = 2
-DEFAULT_MAX_SPEAKERS = 20
+# No upper bound by default: pyannote's VBx clustering counts the speakers itself, and
+# any max_speakers it is given is enforced by re-clustering into exactly that many
+# (so a cap silently merges real speakers whenever a recording has more).
+DEFAULT_MAX_SPEAKERS = None
 
 
 @dataclass
@@ -113,12 +116,12 @@ def load_diarization_pipeline(model: str, token: str | None):
 
 
 def speaker_bounds(opts: Options) -> tuple[int | None, int | None, int | None]:
-    """(num, min, max) speakers for pyannote: an exact count wins; otherwise 2..20 by default."""
+    """(num, min, max) speakers for pyannote: an exact count wins; otherwise at least 2, no upper bound."""
     if opts.num_speakers:
         return opts.num_speakers, None, None
     lo = opts.min_speakers or DEFAULT_MIN_SPEAKERS
-    hi = opts.max_speakers or max(DEFAULT_MAX_SPEAKERS, lo)
-    return None, min(lo, hi), hi
+    hi = opts.max_speakers or DEFAULT_MAX_SPEAKERS
+    return None, (min(lo, hi) if hi else lo), hi
 
 
 def diarize(audio, opts: Options, device: str) -> list[dict]:
@@ -143,6 +146,12 @@ def diarize(audio, opts: Options, device: str) -> list[dict]:
             {"start": float(seg.start), "end": float(seg.end), "speaker": spk}
             for seg, _, spk in out.speaker_diarization.itertracks(yield_label=True)
         ]
+        if hi and hi > 1 and len({r["speaker"] for r in rows}) >= hi:
+            log.warning(
+                "found %d speakers, the most allowed by --max-speakers; "
+                "if the recording has more, raise or drop the limit",
+                hi,
+            )
         excl = getattr(out, "exclusive_speaker_diarization", None)
         excl_rows = (
             [
