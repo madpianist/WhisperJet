@@ -121,7 +121,11 @@ def main(argv=None):
     )
     ap.add_argument("--speakers", type=int, help="exact number of speakers, if known (biggest accuracy win)")
     ap.add_argument("--min-speakers", type=int, help="lower bound when the count is unknown (default 2)")
-    ap.add_argument("--max-speakers", type=int, help="upper bound when the count is unknown (default: none, the count is found automatically)")
+    ap.add_argument(
+        "--max-speakers",
+        type=int,
+        help="upper bound when the count is unknown (default: none, the count is found automatically)",
+    )
     ap.add_argument(
         "--speaker-sensitivity",
         choices=["low", "normal", "high"],
